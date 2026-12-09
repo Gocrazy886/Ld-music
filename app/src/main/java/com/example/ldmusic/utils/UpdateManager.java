@@ -33,16 +33,16 @@ import okhttp3.Response;
 /**
  * 应用内更新。
  *
- * 主源：腾讯云 COS 上的 update/version.json（自己可控、国内速度快）；
- * 备源：GitHub Release（COS 拉不到时自动回退）。
+ * 更新源：GitHub Release（完全免费、不限流量）。
+ * 曾经用过腾讯云 COS 做加速源，但 COS 默认域名禁止分发 .apk，且会按流量计费，
+ * 已下线（COS_VERSION_URL 留空即只走 GitHub）。
  */
 public final class UpdateManager {
 
     private static final String TAG = "UpdateManager";
 
-    /** COS 版本清单地址，形如 https://桶名.cos.地域.myqcloud.com/update/version.json；留空则只走 GitHub */
-    private static final String COS_VERSION_URL =
-            "https://ldmusic-1555732381.cos.ap-beijing.myqcloud.com/update/version.json";
+    /** 备用加速源清单地址（形如 https://桶.cos.地域.myqcloud.com/update/version.json）；留空则只走 GitHub */
+    private static final String COS_VERSION_URL = "";
 
     private static final String GITHUB_LATEST_API =
             "https://api.github.com/repos/Gocrazy886/Ld-music/releases/latest";
