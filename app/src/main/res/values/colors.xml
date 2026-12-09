@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+
+    <color name="page_background">#FFFFFF</color>
+    <color name="bottom_nav_background">#FAFAFA</color>
+    <color name="album_art_background">#E0E0E0</color>
+
+    <color name="theme_sun_color">#FFD700</color>
+    <color name="theme_moon_color">#C0C0C0</color>
+    <color name="theme_light_background">#FFFFFF</color>
+    <color name="theme_dark_background">#FF000000</color>
+    <color name="top_bar_light">#FFFFFF</color>
+    <color name="top_bar_dark">#1A1A1A</color>
+    <color name="mini_player_light">#E3F2FD</color>
+    <color name="mini_player_dark">#2C2C2C</color>
+    <color name="bottom_nav_light">#FAFAFA</color>
+    <color name="bottom_nav_dark">#2C2C2C</color>
+
+    <color name="card_background">#FFFFFF</color>
+    <color name="card_item_background">#FFFFFF</color>
+    <color name="card_cover_background">#F0F0F0</color>
+
+    <color name="text_primary">#333333</color>
+    <color name="text_secondary">#666666</color>
+    <color name="text_hint">#999999</color>
+    <color name="text_on_accent">#FFFFFF</color>
+
+    <color name="divider">#E0E0E0</color>
+
+    <color name="search_bg">#FFFFFF</color>
+    <color name="search_stroke">#E0E0E0</color>
+
+    <color name="popup_background">#FFFFFF</color>
+
+    <color name="btn_cancel_bg">#E0E0E0</color>
+    <color name="btn_cancel_text">#666666</color>
+
+    <color name="control_button_start">#f5f7fa</color>
+    <color name="control_button_end">#c3cfe2</color>
+
+    <color name="online_list_background">#F5F5F5</color>
+
+    <color name="effect_value_text">#666666</color>
+
+    <color name="index_circle_bg">#EEF0F5</color>
+    <color name="index_circle_text">#667eea</color>
+
+    <color name="spectrum_card_bg">#F4F5FA</color>
+    <color name="effect_section_title">#444444</color>
+    <color name="effect_slider_tint">#667eea</color>
+
+    <color name="floating_glass_background">#F2FFFFFF</color>
+    <color name="floating_glass_stroke">#14000000</color>
+    <color name="nav_focus_background">#E9EBEF</color>
+    <color name="nav_item_active">#1B1B1F</color>
+    <color name="nav_item_inactive">#9BA0A6</color>
+
+    <color name="glass_fill_top">#E6FFFFFF</color>
+    <color name="glass_fill_bottom">#B8FFFFFF</color>
+    <color name="glass_edge_top">#FFFFFFFF</color>
+    <color name="glass_edge_bottom">#40FFFFFF</color>
+    <color name="glass_gloss">#3DFFFFFF</color>
+    <color name="floating_glass_shadow">#2E667EEA</color>
+    <!-- 选中指示器改为半透明，透出底下玻璃的折射，形成"玻璃滴"质感 -->
+    <color name="nav_focus_top">#8CFFFFFF</color>
+    <color name="nav_focus_bottom">#59FFFFFF</color>
+    <color name="nav_focus_stroke">#B3FFFFFF</color>
+</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="theme_orig_bg" type="id" />
+    <item name="theme_orig_tint" type="id" />
+    <item name="theme_orig_text" type="id" />
+    <item name="theme_orig_hint" type="id" />
+    <item name="theme_orig_btn_tint" type="id" />
+    <item name="theme_gen" type="id" />
+    <item name="theme_listener_attached" type="id" />
+</resources>

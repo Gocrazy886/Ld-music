@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/main"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/page_background">
+
+    <!-- 先把内容区挂进 Activity 视图树：FragmentManager 在 onCreate / 旋屏恢复时
+         需要立刻按 id 找到 fragmentContainer，这一步必须是同步的。
+         ComposeBridge 组合完成后会把这个 View 接管进 layerBackdrop，
+         以便液态玻璃底栏能真实折射 / 模糊下方内容。 -->
+    <include layout="@layout/content_main" />
+
+    <!-- 全屏 Compose 层：承载内容（layerBackdrop）+ 悬浮液态玻璃底栏 -->
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@+id/composeRoot"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+</FrameLayout>

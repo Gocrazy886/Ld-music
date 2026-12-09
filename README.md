@@ -1,0 +1,93 @@
+# LDmusic
+
+一款 Android 本地 / 在线音乐播放器。页面主体仍是 Java + XML，底栏用 Jetpack Compose 重写，并接入 [Kyant0 backdrop](https://github.com/Kyant0/AndroidLiquidGlass) 实现酷安同款的真·液态玻璃效果。
+
+## 功能
+
+- **本地播放**：扫描本地音频，ExoPlayer 播放，MediaSession 前台服务，支持通知栏与锁屏控制
+- **在线音乐**：多音源搜索、榜单、在线播放
+- **歌词**：自动匹配歌词并逐行高亮同步
+- **收藏与歌单**：本地收藏、歌单的增删管理
+- **音频可视化**：柱状 / 波浪 / 脉冲三种模式，极光、深海、落日、翡翠、樱花五套配色
+- **听歌识曲**：录音后调用 AudD 完成音频识别，识别结果可直接播放
+- **图片文字识别**：基于 ML Kit 中文 OCR 从图片中提取文字
+- **主题**：深色 / 浅色切换，带圆形扩散过渡动画
+- **液态玻璃底栏**：Compose + backdrop，真实采样下层内容做折射、模糊与色彩增强
+
+## 技术栈
+
+| 模块 | 方案 |
+| --- | --- |
+| 语言 | Java + Kotlin |
+| UI | XML 布局 + Jetpack Compose（底栏） |
+| 播放 | AndroidX Media3 (ExoPlayer) + MediaSessionService |
+| 网络 | Retrofit + OkHttp + Gson |
+| 图片 | Glide |
+| OCR | ML Kit Text Recognition (中文) |
+| 构建 | AGP 9.1.0 / Gradle 9.3.1 / Kotlin 2.x |
+
+## 构建
+
+环境要求：Android Studio、JDK 17+、Android SDK Platform 37。
+
+1. 在项目根目录的 `local.properties` 中填入 SDK 路径与私有密钥：
+
+```properties
+sdk.dir=/path/to/Android/Sdk
+
+# 在线音乐 / AI 客服接口密钥（留空则相关功能不可用）
+ai.api.key=
+# 听歌识曲 AudD 令牌（留空则识曲功能不可用）
+audd.token=
+
+# 可选：release 签名配置（本机自用，不入库）
+RELEASE_STORE_FILE=release.jks
+RELEASE_STORE_PASSWORD=
+RELEASE_KEY_ALIAS=
+RELEASE_KEY_PASSWORD=
+```
+
+2. 编译：
+
+```bash
+./gradlew assembleDebug
+```
+
+APK 输出在 `app/build/outputs/apk/debug/app-debug.apk`。
+
+> 仓库中不包含任何密钥与签名文件。未配置 `ai.api.key` / `audd.token` 时只是对应在线功能不可用，本地播放、歌单、可视化等功能完全正常。
+
+### 让别人用自己的额度
+
+发布的安装包**不内置密钥**。使用者可以在 App 内 **设置 → 接口密钥** 填入自己的：
+
+- **妖狐 AI 密钥**（`api.yaohud.cn`）：解锁 AI 客服、截图识歌
+- **AudD 令牌**（`audd.io`）：解锁听歌识曲
+
+填入后优先使用用户自己的 key，额度消耗记在用户自己的账号上，与开发者无关；留空则对应功能不可用。
+
+## 项目结构
+
+```
+app/src/main/java/com/example/ldmusic/
+├── MainActivity.java          主界面、Fragment 切换、识曲与 OCR
+├── FullPlayerActivity.java    全屏播放器
+├── SettingsActivity.java      设置（主题、材质、OCR）
+├── LoginActivity.java         登录 / 注册
+├── OnlineMusicListActivity.java 在线歌单列表
+├── CustomerServiceActivity.java AI 客服
+├── compose/                   Compose 液态玻璃底栏与 Java 桥接
+├── network/                   Retrofit 接口与多音源
+├── player/                    播放管理与前台服务
+├── ui/fragment/               首页、歌单、音效、我的
+├── utils/                     偏好、收藏、歌词、主题
+└── view/                      频谱可视化、主题过渡遮罩
+```
+
+## 开源协议
+
+[MIT](LICENSE)
+
+## 免责声明
+
+本项目仅用于学习与技术交流。项目的在线音乐与歌词数据来自第三方公开接口，仓库不包含任何音乐内容，也不对第三方服务的可用性与合法性负责。请勿将本项目用于任何商业用途。
