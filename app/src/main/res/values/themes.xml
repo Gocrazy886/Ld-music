@@ -6,6 +6,13 @@
 
     <style name="Theme.LDMusic" parent="Base.Theme.LDMusic" />
 
+    <style name="Theme.LDMusic.Splash" parent="Theme.LDMusic">
+        <item name="android:windowBackground">@color/white</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">@color/white</item>
+    </style>
+
     <style name="BottomSheetDialogTheme" parent="Theme.Material3.DayNight.Dialog">
         <item name="android:windowIsFloating">false</item>
         <item name="android:windowBackground">@android:color/transparent</item>
