@@ -31,6 +31,7 @@ import com.example.ldmusic.network.ApiClient;
 import com.example.ldmusic.network.OnlineMusicSource;
 import com.example.ldmusic.utils.SPUtils;
 import com.example.ldmusic.utils.ToastUtils;
+import com.example.ldmusic.utils.UpdateManager;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -126,6 +127,12 @@ public class SettingsActivity extends AppCompatActivity {
         layoutApiKeys = findViewById(R.id.layoutApiKeys);
         tvApiKeySummary = findViewById(R.id.tvApiKeySummary);
 
+        // 更新行右侧直接显示当前版本号
+        TextView tvAppVersion = findViewById(R.id.tvAppVersion);
+        if (tvAppVersion != null) {
+            tvAppVersion.setText("v" + BuildConfig.VERSION_NAME);
+        }
+
         btnBack.setOnClickListener(v -> finish());
 
         textRecognizer = TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build());
@@ -164,9 +171,7 @@ public class SettingsActivity extends AppCompatActivity {
             }
         });
 
-        layoutCheckUpdate.setOnClickListener(v -> {
-            ToastUtils.show(this, "当前已是最新版本");
-        });
+        layoutCheckUpdate.setOnClickListener(v -> UpdateManager.checkAndPrompt(this, true));
 
         layoutCustomerService.setOnClickListener(v -> {
             startActivity(new Intent(this, CustomerServiceActivity.class));

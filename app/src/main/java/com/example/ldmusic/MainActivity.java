@@ -54,6 +54,7 @@ import com.example.ldmusic.utils.LyricsHelper;
 import com.example.ldmusic.utils.SPUtils;
 import com.example.ldmusic.utils.ThemeManager;
 import com.example.ldmusic.utils.ToastUtils;
+import com.example.ldmusic.utils.UpdateManager;
 import com.example.ldmusic.view.ThemeRevealOverlay;
 import com.google.gson.JsonObject;
 
@@ -150,6 +151,10 @@ public class MainActivity extends AppCompatActivity {
         selectedTabIndex = currentFragmentIndex;
         ComposeBridge.INSTANCE.getSelectedTab().setValue(currentFragmentIndex);
         switchFragment(currentFragmentIndex, false);
+
+        // 静默检查更新：发现新版本才弹提示，用户点「稍后」后同一版本不再打扰
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                () -> UpdateManager.checkAndPrompt(this, false), 1500);
     }
 
     private void setupEdgeToEdge() {
