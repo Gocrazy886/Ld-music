@@ -1,0 +1,8 @@
+# COS 上传配置（本文件不入库，token 只留在本机）
+# 复制为 cos.properties 后填写
+cos.bucket=ldmusic-1250000000
+cos.region=ap-guangzhou
+cos.secret.id=AKIDxxxxxxxxxxxxxxxxxxxxxxxx
+cos.secret.key=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+# 桶内目录前缀，默认 update
+cos.prefix=update

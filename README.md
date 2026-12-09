@@ -71,6 +71,7 @@ APK 输出在 `app/build/outputs/apk/debug/app-debug.apk`。
 ```
 app/src/main/java/com/example/ldmusic/
 ├── MainActivity.java          主界面、Fragment 切换、识曲与 OCR
+├── SplashActivity.java        开屏动画
 ├── FullPlayerActivity.java    全屏播放器
 ├── SettingsActivity.java      设置（主题、材质、OCR）
 ├── LoginActivity.java         登录 / 注册
@@ -85,6 +86,14 @@ app/src/main/java/com/example/ldmusic/
 ```
 
 ## 更新日志
+
+### v1.1.0
+
+- **开屏重做**：白底，音符图标切 4×5 共 20 块大碎片，各自向外飞散并轻微旋转，短暂停顿后顺滑飞回拼合成完整图标（2.2s），首末帧整图上屏，拼合不留缝。
+- **图标重抠**：去掉球体右侧被误框进来的深色底板碎块，边缘用内部颜色外推取代高斯模糊，颜色加深、提饱和但保留球体高光，整体更清晰。
+- **修复「检查更新」一直卡在"正在检查更新…"且无法返回**：原来是回退 GitHub 时叠了第二个加载框，前一个没关；现在全程单框 + 可取消 + 终态统一关闭。
+- **更新源改为腾讯云 COS 主源 + GitHub Release 备源**，设置页会同时按 versionCode 比较；新增 `tools/upload-to-cos.ps1` 一键上传 APK 与版本清单。
+- Android 12+ 系统开屏图标改为全透明占位，避免系统圆形遮罩把音符裁掉。
 
 ### v1.0.3
 

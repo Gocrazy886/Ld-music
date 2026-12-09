@@ -17,8 +17,6 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.FileProvider;
 
 import com.example.ldmusic.BuildConfig;
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -33,14 +31,22 @@ import okhttp3.Request;
 import okhttp3.Response;
 
 /**
- * 应用内更新：从 GitHub Release 读取最新版本，提示、下载并拉起系统安装器。
- * 只依赖 GitHub 公开接口，不需要任何密钥。
+ * 应用内更新。
+ *
+ * 主源：腾讯云 COS 上的 update/version.json（自己可控、国内速度快）；
+ * 备源：GitHub Release（COS 拉不到时自动回退）。
  */
 public final class UpdateManager {
 
     private static final String TAG = "UpdateManager";
-    private static final String LATEST_RELEASE_API =
+
+    /** COS 版本清单地址，形如 https://桶名.cos.地域.myqcloud.com/update/version.json；留空则只走 GitHub */
+    private static final String COS_VERSION_URL =
+            "https://ldmusic-1555732381.cos.ap-beijing.myqcloud.com/update/version.json";
+
+    private static final String GITHUB_LATEST_API =
             "https://api.github.com/repos/Gocrazy886/Ld-music/releases/latest";
+
     private static final String PREF_SKIP_VERSION = "skip_update_version";
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -52,35 +58,85 @@ public final class UpdateManager {
     private UpdateManager() {
     }
 
-    /** 发布信息 */
     public static final class Release {
-        public String tag;
+        public int versionCode;
+        public String versionName;
         public String notes;
         public String apkUrl;
         public long size;
     }
 
-    /**
-     * 检查更新。
-     *
-     * @param manual true = 用户主动点「软件更新」，无论有没有新版本都给反馈；
-     *               false = 启动时静默检查，只有发现新版本且用户没点过「稍后」才提示。
-     */
     public static void checkAndPrompt(Activity activity, boolean manual) {
         if (!isAlive(activity)) return;
         SPUtils.init(activity);
-
-        AlertDialog loading = null;
-        if (manual) {
-            loading = new AlertDialog.Builder(activity)
-                    .setMessage("正在检查更新…")
-                    .setCancelable(false)
-                    .show();
+        final AlertDialog loading = manual ? showLoading(activity) : null;
+        if (COS_VERSION_URL == null || COS_VERSION_URL.isEmpty()) {
+            checkGitHub(activity, manual, loading);
+        } else {
+            checkCos(activity, manual, loading);
         }
-        final AlertDialog loadingDialog = loading;
+    }
+
+    // ================= COS 主源 =================
+
+    private static void checkCos(Activity activity, boolean manual, AlertDialog loading) {
+        Request request = new Request.Builder()
+                .url(COS_VERSION_URL)
+                .header("User-Agent", "LDmusic-App")
+                .build();
+
+        CLIENT.newCall(request).enqueue(new okhttp3.Callback() {
+            @Override
+            public void onFailure(Call call, java.io.IOException e) {
+                Log.w(TAG, "COS 版本清单读取失败，回退 GitHub", e);
+                MAIN.post(() -> checkGitHub(activity, manual, loading));
+            }
+
+            @Override
+            public void onResponse(Call call, Response response) {
+                Release release = null;
+                try {
+                    if (response.isSuccessful() && response.body() != null) {
+                        release = parseCosManifest(response.body().string());
+                    }
+                    response.close();
+                } catch (Exception e) {
+                    Log.w(TAG, "COS 版本清单解析失败", e);
+                }
+
+                final Release cosRelease = release;
+                MAIN.post(() -> {
+                    if (cosRelease == null || cosRelease.apkUrl == null) {
+                        checkGitHub(activity, manual, loading);
+                        return;
+                    }
+                    dismiss(loading);
+                    handleRelease(activity, manual, cosRelease);
+                });
+            }
+        });
+    }
+
+    private static Release parseCosManifest(String json) {
+        JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+        Release release = new Release();
+        release.versionCode = root.has("versionCode") ? root.get("versionCode").getAsInt() : 0;
+        release.versionName = root.has("versionName") ? root.get("versionName").getAsString() : null;
+        release.notes = root.has("notes") && !root.get("notes").isJsonNull()
+                ? root.get("notes").getAsString().trim() : "";
+        release.apkUrl = root.has("url") && !root.get("url").isJsonNull()
+                ? root.get("url").getAsString() : null;
+        release.size = root.has("size") ? root.get("size").getAsLong() : 0L;
+        return release;
+    }
+
+    // ================= GitHub 备源 =================
+
+    private static void checkGitHub(Activity activity, boolean manual, AlertDialog loadingDialog) {
+        final AlertDialog loading = loadingDialog != null || !manual ? loadingDialog : showLoading(activity);
 
         Request request = new Request.Builder()
-                .url(LATEST_RELEASE_API)
+                .url(GITHUB_LATEST_API)
                 .header("User-Agent", "LDmusic-App")
                 .header("Accept", "application/vnd.github+json")
                 .build();
@@ -90,108 +146,104 @@ public final class UpdateManager {
             public void onFailure(Call call, java.io.IOException e) {
                 Log.w(TAG, "检查更新失败", e);
                 MAIN.post(() -> {
-                    dismiss(loadingDialog);
+                    dismiss(loading);
                     if (manual) toast(activity, "检查更新失败，请检查网络");
                 });
             }
 
             @Override
             public void onResponse(Call call, Response response) {
+                Release release = null;
                 try {
-                    if (!response.isSuccessful() || response.body() == null) {
-                        final int code = response.code();
-                        response.close();
-                        MAIN.post(() -> {
-                            dismiss(loadingDialog);
-                            if (manual) toast(activity, "检查更新失败（HTTP " + code + "）");
-                        });
-                        return;
+                    if (response.isSuccessful() && response.body() != null) {
+                        release = parseGitHubRelease(response.body().string());
                     }
-                    String json = response.body().string();
                     response.close();
-                    Release release = parseRelease(json);
-                    if (release == null || release.apkUrl == null) {
-                        MAIN.post(() -> {
-                            dismiss(loadingDialog);
-                            if (manual) toast(activity, "暂无可用更新包");
-                        });
-                        return;
-                    }
-
-                    boolean hasUpdate = compareVersion(release.tag, BuildConfig.VERSION_NAME) > 0;
-                    final boolean skipped = !manual && release.tag != null
-                            && release.tag.equals(SPUtils.getString(PREF_SKIP_VERSION, ""));
-
-                    MAIN.post(() -> {
-                        dismiss(loadingDialog);
-                        if (!isAlive(activity)) return;
-                        if (!hasUpdate) {
-                            if (manual) toast(activity, "当前已是最新版本 v" + BuildConfig.VERSION_NAME);
-                            return;
-                        }
-                        if (skipped) return;
-                        showUpdateDialog(activity, release);
-                    });
                 } catch (Exception e) {
-                    Log.e(TAG, "解析更新信息失败", e);
-                    MAIN.post(() -> {
-                        dismiss(loadingDialog);
-                        if (manual) toast(activity, "检查更新失败，请稍后再试");
-                    });
+                    Log.e(TAG, "解析 GitHub 版本信息失败", e);
                 }
+                final Release ghRelease = release;
+                MAIN.post(() -> {
+                    dismiss(loading);
+                    handleRelease(activity, manual, ghRelease);
+                });
             }
         });
     }
 
-    private static Release parseRelease(String json) {
+    private static Release parseGitHubRelease(String json) {
         JsonObject root = JsonParser.parseString(json).getAsJsonObject();
         if (root.has("message")) {
-            Log.w(TAG, "GitHub 返回错误: " + root.get("message").getAsString());
+            Log.w(TAG, "GitHub: " + root.get("message").getAsString());
             return null;
         }
         Release release = new Release();
-        release.tag = root.has("tag_name") && !root.get("tag_name").isJsonNull()
-                ? root.get("tag_name").getAsString() : null;
+        String tag = root.has("tag_name") && !root.get("tag_name").isJsonNull()
+                ? root.get("tag_name").getAsString() : "";
+        release.versionName = tag.replaceFirst("^[vV]", "");
+        release.versionCode = 0; // GitHub 侧用版本名比较
         release.notes = root.has("body") && !root.get("body").isJsonNull()
                 ? root.get("body").getAsString().trim() : "";
 
         if (root.has("assets") && root.get("assets").isJsonArray()) {
-            JsonArray assets = root.getAsJsonArray("assets");
-            JsonObject picked = null;
-            for (JsonElement e : assets) {
+            for (com.google.gson.JsonElement e : root.getAsJsonArray("assets")) {
                 if (!e.isJsonObject()) continue;
                 JsonObject asset = e.getAsJsonObject();
                 String name = asset.has("name") ? asset.get("name").getAsString() : "";
                 if (!name.toLowerCase().endsWith(".apk")) continue;
-                if (name.contains("nokey")) {
-                    picked = asset;
-                    break;
-                }
-                if (picked == null) picked = asset;
-            }
-            if (picked != null) {
-                release.apkUrl = picked.has("browser_download_url")
-                        ? picked.get("browser_download_url").getAsString() : null;
-                release.size = picked.has("size") ? picked.get("size").getAsLong() : 0L;
+                release.apkUrl = asset.has("browser_download_url")
+                        ? asset.get("browser_download_url").getAsString() : null;
+                release.size = asset.has("size") ? asset.get("size").getAsLong() : 0L;
+                break;
             }
         }
         return release;
     }
 
-    private static void showUpdateDialog(Activity activity, Release release) {
+    // ================= 统一判断与弹窗 =================
+
+    private static void handleRelease(Activity activity, boolean manual, Release release) {
+        if (!isAlive(activity)) return;
+
+        boolean valid = release != null && release.apkUrl != null
+                && (release.versionCode > 0 || release.versionName != null);
+        if (!valid) {
+            if (manual) toast(activity, "暂无可用更新包");
+            return;
+        }
+
+        boolean hasUpdate = release.versionCode > 0
+                ? release.versionCode > BuildConfig.VERSION_CODE
+                : compareVersion(release.versionName, BuildConfig.VERSION_NAME) > 0;
+
+        if (!hasUpdate) {
+            if (manual) toast(activity, "当前已是最新版本 v" + BuildConfig.VERSION_NAME);
+            return;
+        }
+
+        String skipKey = release.versionCode > 0 ? String.valueOf(release.versionCode) : release.versionName;
+        if (!manual && skipKey != null && skipKey.equals(SPUtils.getString(PREF_SKIP_VERSION, ""))) {
+            return;
+        }
+        showUpdateDialog(activity, release, skipKey);
+    }
+
+    private static void showUpdateDialog(Activity activity, Release release, String skipKey) {
         String notes = release.notes == null ? "" : release.notes;
         if (notes.length() > 600) notes = notes.substring(0, 600) + "…";
         String sizeText = release.size > 0
                 ? String.format("（%.1f MB）", release.size / 1024.0 / 1024.0) : "";
 
+        String title = "发现新版本 " + (release.versionName != null ? release.versionName : "");
         new AlertDialog.Builder(activity)
-                .setTitle("发现新版本 " + release.tag)
-                .setMessage((notes.isEmpty() ? "有新版本可以更新。" : notes)
-                        + "\n\n更新包大小" + sizeText)
+                .setTitle(title)
+                .setMessage((notes.isEmpty() ? "有新版本可以更新。" : notes) + "\n\n更新包大小" + sizeText)
                 .setPositiveButton("立即更新", (d, w) -> startDownload(activity, release))
-                .setNegativeButton("稍后", (d, w) -> SPUtils.putString(PREF_SKIP_VERSION, release.tag))
+                .setNegativeButton("稍后", (d, w) -> SPUtils.putString(PREF_SKIP_VERSION, skipKey))
                 .show();
     }
+
+    // ================= 下载与安装 =================
 
     private static void startDownload(Activity activity, Release release) {
         if (!isAlive(activity)) return;
@@ -202,7 +254,11 @@ public final class UpdateManager {
             toast(activity, "无法创建下载目录");
             return;
         }
-        final File target = new File(dir, "LDmusic-" + release.tag + ".apk");
+        String fileName = release.apkUrl.substring(release.apkUrl.lastIndexOf('/') + 1);
+        if (!fileName.toLowerCase().endsWith(".apk")) {
+            fileName = "LDmusic-update.apk";
+        }
+        final File target = new File(dir, fileName);
         if (target.exists() && release.size > 0 && target.length() == release.size) {
             install(activity, target);
             return;
@@ -211,7 +267,6 @@ public final class UpdateManager {
         int dp = (int) (activity.getResources().getDisplayMetrics().density * 24);
         ProgressBar bar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(100);
-        bar.setProgress(0);
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp, dp / 2, dp, 0);
@@ -220,7 +275,7 @@ public final class UpdateManager {
 
         final Call[] holder = new Call[1];
         final AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setTitle("正在下载 " + release.tag)
+                .setTitle("正在下载 " + (release.versionName != null ? release.versionName : "更新"))
                 .setView(box)
                 .setCancelable(false)
                 .setNegativeButton("取消", (d, w) -> {
@@ -228,7 +283,7 @@ public final class UpdateManager {
                 })
                 .show();
 
-        final Request request = new Request.Builder()
+        Request request = new Request.Builder()
                 .url(release.apkUrl)
                 .header("User-Agent", "LDmusic-App")
                 .build();
@@ -291,7 +346,7 @@ public final class UpdateManager {
                 }
 
                 if (release.size > 0 && target.length() != release.size) {
-                    Log.w(TAG, "安装包大小不一致，期望 " + release.size + "，实际 " + target.length());
+                    Log.w(TAG, "安装包大小不一致：期望 " + release.size + "，实际 " + target.length());
                     target.delete();
                     MAIN.post(() -> {
                         dismiss(dialog);
@@ -310,7 +365,6 @@ public final class UpdateManager {
         });
     }
 
-    /** 拉起系统安装器；Android 8.0+ 需要「安装未知应用」权限 */
     private static void install(Activity activity, File apk) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 && !activity.getPackageManager().canRequestPackageInstalls()) {
@@ -344,7 +398,16 @@ public final class UpdateManager {
         }
     }
 
-    /** 版本号比较，返回 >0 表示 remote 比 current 新 */
+    // ================= 工具方法 =================
+
+    private static AlertDialog showLoading(Activity activity) {
+        return new AlertDialog.Builder(activity)
+                .setMessage("正在检查更新…")
+                .setCancelable(false)
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
     private static int compareVersion(String remote, String current) {
         int[] a = splitVersion(remote);
         int[] b = splitVersion(current);
