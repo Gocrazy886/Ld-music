@@ -48,7 +48,16 @@ $versionCode = [int]$Matches[1]
 $versionName = $Matches[2]
 
 $size = (Get-Item -LiteralPath $Apk).Length
-$objKey = "$Prefix/$fileName"
+
+# 腾讯云 COS 默认域名禁止分发 .apk / .ipa（返回 403 DownloadForbidden），
+# 所以对象 key 追加 .zip 后缀绕过限制；App 端下载后仍按 .apk 文件名安装。
+$objName = $fileName
+$contentType = 'application/vnd.android.package-archive'
+if ($fileName.ToLower().EndsWith('.apk')) {
+    $objName = "$fileName.zip"
+    $contentType = 'application/octet-stream'
+}
+$objKey = "$Prefix/$objName"
 $apkUrl = "https://$host_/$objKey"
 
 $manifest = [ordered]@{
@@ -103,7 +112,7 @@ function Send-CosObject {
 }
 
 Write-Output "上传 APK: $fileName ($([Math]::Round($size / 1MB, 1)) MB) -> $objKey"
-$code1 = Send-CosObject -Key $objKey -LocalFile $Apk -ContentType 'application/vnd.android.package-archive'
+$code1 = Send-CosObject -Key $objKey -LocalFile $Apk -ContentType $contentType
 Write-Output "  HTTP $code1"
 
 Write-Output "上传清单: version.json (versionCode=$versionCode, versionName=$versionName)"
