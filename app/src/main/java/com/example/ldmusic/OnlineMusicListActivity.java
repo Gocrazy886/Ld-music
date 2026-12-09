@@ -375,7 +375,7 @@ public class OnlineMusicListActivity extends AppCompatActivity {
     }
 
     private void startPlayWithLyrics(SongInfo song) {
-        LyricsHelper.preloadLyrics(song.getTitle(), song.getArtist(), song.getHash(), new LyricsHelper.LyricsCallback() {
+        LyricsHelper.preloadLyrics(song.getTitle(), song.getArtist(), song.getHash(), song.getOnlineId(), new LyricsHelper.LyricsCallback() {
             @Override
             public void onLyricsFound(String plainLyrics, String syncedLyrics) {
                 song.setLyrics(plainLyrics);

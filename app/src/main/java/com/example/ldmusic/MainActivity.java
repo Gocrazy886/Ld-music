@@ -1089,7 +1089,7 @@ public class MainActivity extends AppCompatActivity {
             song.setImageUrl(cover);
             song.setHash(hash);
 
-            LyricsHelper.preloadLyrics(songName, artist, hash, new LyricsHelper.LyricsCallback() {
+            LyricsHelper.preloadLyrics(songName, artist, hash, song.getOnlineId(), new LyricsHelper.LyricsCallback() {
                 @Override
                 public void onLyricsFound(String p, String s) {
                     song.setLyrics(p);

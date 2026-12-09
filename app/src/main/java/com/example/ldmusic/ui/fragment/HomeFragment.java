@@ -457,7 +457,7 @@ public class HomeFragment extends Fragment {
     }
 
     private void loadLyricsThenPlay(SongInfo song) {
-        LyricsHelper.preloadLyrics(song.getTitle(), song.getArtist(), song.getHash(), new LyricsHelper.LyricsCallback() {
+        LyricsHelper.preloadLyrics(song.getTitle(), song.getArtist(), song.getHash(), song.getOnlineId(), new LyricsHelper.LyricsCallback() {
             @Override
             public void onLyricsFound(String p, String s) {
                 song.setLyrics(p);

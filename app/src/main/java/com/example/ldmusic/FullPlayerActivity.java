@@ -217,7 +217,7 @@ public class FullPlayerActivity extends AppCompatActivity implements MusicPlayer
     private void preloadLyricsForSong(SongInfo song) {
         if (song.getSyncedLyrics() != null && !song.getSyncedLyrics().isEmpty()) return;
 
-        LyricsHelper.preloadLyrics(song.getTitle(), song.getArtist(), song.getHash(), new LyricsHelper.LyricsCallback() {
+        LyricsHelper.preloadLyrics(song.getTitle(), song.getArtist(), song.getHash(), song.getOnlineId(), new LyricsHelper.LyricsCallback() {
             @Override
             public void onLyricsFound(String plainLyrics, String syncedLyrics) {
                 song.setLyrics(plainLyrics);
@@ -297,7 +297,7 @@ public class FullPlayerActivity extends AppCompatActivity implements MusicPlayer
     }
 
     private void fetchLyricsOnDemand(SongInfo song) {
-        LyricsHelper.preloadLyrics(song.getTitle(), song.getArtist(), song.getHash(), new LyricsHelper.LyricsCallback() {
+        LyricsHelper.preloadLyrics(song.getTitle(), song.getArtist(), song.getHash(), song.getOnlineId(), new LyricsHelper.LyricsCallback() {
             @Override
             public void onLyricsFound(String plainLyrics, String syncedLyrics) {
                 song.setLyrics(plainLyrics);

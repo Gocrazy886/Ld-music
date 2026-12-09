@@ -17,12 +17,14 @@ import retrofit2.converter.gson.GsonConverterFactory;
 public class ApiClient {
     private static final String BASE_URL = "https://api.yaohud.cn/";
     private static final String LYRICS_BASE_URL = "http://lyrics.kugou.com/";
+    private static final String NETEASE_BASE_URL = "https://music.163.com/";
     /** 妖狐 AI 密钥：优先使用用户在设置页填写的，其次回退到打包注入值 */
     public static String apiKey(android.content.Context context) {
         return com.example.ldmusic.utils.ApiKeys.aiKey(context);
     }
     private static MusicApiService apiService;
     private static LyricsApiService lyricsApiService;
+    private static NetEaseApi netEaseApi;
 
     public static MusicApiService getApiService() {
         if (apiService == null) {
@@ -71,6 +73,29 @@ public class ApiClient {
             lyricsApiService = retrofit.create(LyricsApiService.class);
         }
         return lyricsApiService;
+    }
+
+    /** 网易云歌词接口（https，与搜索同源） */
+    public static NetEaseApi getNetEaseApi() {
+        if (netEaseApi == null) {
+            OkHttpClient client = new OkHttpClient.Builder()
+                    .addInterceptor(chain -> chain.proceed(chain.request().newBuilder()
+                            .header("Referer", "https://music.163.com/")
+                            .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36")
+                            .build()))
+                    .connectTimeout(15, TimeUnit.SECONDS)
+                    .readTimeout(15, TimeUnit.SECONDS)
+                    .build();
+
+            Retrofit retrofit = new Retrofit.Builder()
+                    .baseUrl(NETEASE_BASE_URL)
+                    .client(client)
+                    .addConverterFactory(GsonConverterFactory.create())
+                    .build();
+
+            netEaseApi = retrofit.create(NetEaseApi.class);
+        }
+        return netEaseApi;
     }
 
     private static OkHttpClient.Builder createUnsafeOkHttpClient() {
