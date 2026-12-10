@@ -21,8 +21,14 @@ android {
         applicationId = "com.example.ldmusic"
         minSdk = 24
         targetSdk = 37
-        versionCode = 9
-        versionName = "1.1.1"
+        versionCode = 11
+        versionName = "1.1.3"
+
+        // 只保留手机用得到的 ABI：OCR 的原生库每个架构近 10MB，
+        // 去掉 x86/x86_64 后安装包从 54MB 降到约 33MB，更新下载更快
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

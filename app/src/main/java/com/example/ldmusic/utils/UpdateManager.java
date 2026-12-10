@@ -11,6 +11,7 @@ import android.util.Log;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
@@ -23,7 +24,9 @@ import com.google.gson.JsonParser;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import okhttp3.Call;
 import okhttp3.OkHttpClient;
@@ -54,6 +57,25 @@ public final class UpdateManager {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .build();
+
+    /** 下载专用：读超时短一些，卡住就换下一个源 */
+    private static final OkHttpClient DL_CLIENT = new OkHttpClient.Builder()
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
+            .build();
+
+    /**
+     * 下载加速镜像（前缀 + 原始 GitHub 地址）。国内直连 GitHub 常常很慢，
+     * 按顺序尝试，任何一个超过 12 秒没有任何数据就会自动换下一个。
+     * 最后一个是空串，表示直连 GitHub 兜底。
+     */
+    private static final String[] MIRROR_PREFIXES = {
+            "https://ghproxy.net/",
+            "https://ghfast.top/",
+            "https://gh-proxy.com/",
+            "https://ghp.ci/",
+            ""
+    };
 
     private UpdateManager() {
     }
@@ -255,6 +277,9 @@ public final class UpdateManager {
             return;
         }
         String fileName = release.apkUrl.substring(release.apkUrl.lastIndexOf('/') + 1);
+        if (fileName.toLowerCase().endsWith(".zip")) {
+            fileName = fileName.substring(0, fileName.length() - 4);
+        }
         if (!fileName.toLowerCase().endsWith(".apk")) {
             fileName = "LDmusic-update.apk";
         }
@@ -266,104 +291,170 @@ public final class UpdateManager {
 
         int dp = (int) (activity.getResources().getDisplayMetrics().density * 24);
         ProgressBar bar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
-        bar.setMax(100);
+        bar.setMax(1000);
+        TextView label = new TextView(activity);
+        label.setTextSize(13f);
+        label.setPadding(0, dp / 2, 0, 0);
+        label.setText("准备下载…");
+
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp, dp / 2, dp, 0);
         box.addView(bar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        box.addView(label, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        final Call[] holder = new Call[1];
+        final AtomicBoolean cancelled = new AtomicBoolean(false);
+        final Call[] current = new Call[1];
         final AlertDialog dialog = new AlertDialog.Builder(activity)
                 .setTitle("正在下载 " + (release.versionName != null ? release.versionName : "更新"))
                 .setView(box)
                 .setCancelable(false)
                 .setNegativeButton("取消", (d, w) -> {
-                    if (holder[0] != null) holder[0].cancel();
+                    cancelled.set(true);
+                    if (current[0] != null) current[0].cancel();
                 })
                 .show();
 
-        Request request = new Request.Builder()
-                .url(release.apkUrl)
-                .header("User-Agent", "LDmusic-App")
-                .build();
-        holder[0] = CLIENT.newCall(request);
-        holder[0].enqueue(new okhttp3.Callback() {
-            @Override
-            public void onFailure(Call call, java.io.IOException e) {
-                if (call.isCanceled()) {
-                    if (target.exists()) target.delete();
-                    return;
-                }
-                Log.w(TAG, "下载失败", e);
-                MAIN.post(() -> {
-                    dismiss(dialog);
-                    if (isAlive(activity)) toast(activity, "下载失败，请检查网络后重试");
-                });
-            }
-
-            @Override
-            public void onResponse(Call call, Response response) {
-                if (!response.isSuccessful() || response.body() == null) {
-                    final int code = response.code();
-                    response.close();
+        final String[] candidates = buildCandidates(release.apkUrl);
+        new Thread(() -> {
+            for (int i = 0; i < candidates.length; i++) {
+                if (cancelled.get()) break;
+                String url = candidates[i];
+                boolean allowSlowAbort = i < candidates.length - 1; // 最后一个（直连）不因慢而中断
+                if (tryDownload(url, target, release, bar, label, cancelled, current, allowSlowAbort)) {
                     MAIN.post(() -> {
                         dismiss(dialog);
-                        if (isAlive(activity)) toast(activity, "下载失败（HTTP " + code + "）");
+                        if (!isAlive(activity)) return;
+                        toast(activity, "下载完成，正在打开安装");
+                        install(activity, target);
                     });
                     return;
                 }
+                if (cancelled.get()) break;
+            }
+            if (cancelled.get()) {
+                if (target.exists()) target.delete();
+                return;
+            }
+            if (target.exists()) target.delete();
+            MAIN.post(() -> {
+                dismiss(dialog);
+                if (isAlive(activity)) toast(activity, "下载失败，所有下载源都不可用，请稍后重试");
+            });
+        }).start();
+    }
 
-                long total = response.body().contentLength();
-                long written = 0;
-                int lastPercent = -1;
-                try (InputStream in = response.body().byteStream();
-                     FileOutputStream out = new FileOutputStream(target)) {
-                    byte[] buffer = new byte[8192];
-                    int read;
-                    while ((read = in.read(buffer)) != -1) {
-                        out.write(buffer, 0, read);
-                        written += read;
-                        int percent = total > 0 ? (int) (written * 100 / total) : 0;
-                        if (percent != lastPercent) {
-                            lastPercent = percent;
-                            final int p = percent;
-                            MAIN.post(() -> bar.setProgress(p));
+    /** 生成候选下载地址：镜像优先，直连 GitHub 兜底 */
+    private static String[] buildCandidates(String apkUrl) {
+        java.util.ArrayList<String> list = new java.util.ArrayList<>();
+        if (apkUrl != null && apkUrl.startsWith("https://github.com/")) {
+            for (String prefix : MIRROR_PREFIXES) {
+                if (!prefix.isEmpty()) list.add(prefix + apkUrl);
+            }
+        }
+        if (apkUrl != null) list.add(apkUrl);
+        return list.toArray(new String[0]);
+    }
+
+    /** 从单个地址尝试下载；成功返回 true */
+    private static boolean tryDownload(String url, File target, Release release,
+                                       ProgressBar bar, TextView label,
+                                       AtomicBoolean cancelled, Call[] current,
+                                       boolean allowSlowAbort) {
+        Request request = new Request.Builder()
+                .url(url)
+                .header("User-Agent", "LDmusic-App")
+                .header("Accept", "*/*")
+                .build();
+        final Call call = DL_CLIENT.newCall(request);
+        current[0] = call;
+
+        Response response = null;
+        try {
+            response = call.execute();
+            if (!response.isSuccessful() || response.body() == null) {
+                Log.w(TAG, "下载失败 " + url + " HTTP " + response.code());
+                return false;
+            }
+            long total = response.body().contentLength();
+            if (total <= 0) total = release.size;
+
+            long written = 0;
+            long startTime = System.currentTimeMillis();
+            long windowStart = startTime;
+            long windowBytes = 0;
+            long lastUi = 0;
+            byte[] buffer = new byte[8192];
+            try (InputStream in = response.body().byteStream();
+                 FileOutputStream out = new FileOutputStream(target)) {
+                int read;
+                while ((read = in.read(buffer)) != -1) {
+                    if (cancelled.get()) return false;
+                    out.write(buffer, 0, read);
+                    written += read;
+                    windowBytes += read;
+                    long now = System.currentTimeMillis();
+
+                    // 镜像太慢就提前放弃，换下一个源（直连那个不设限）
+                    if (allowSlowAbort && written > 262144 && now - startTime > 10000) {
+                        double avgSpeed = written * 1000.0 / (now - startTime);
+                        if (avgSpeed < 150 * 1024) {
+                            Log.w(TAG, "太慢，换源：" + url + String.format(Locale.US, " %.0f KB/s", avgSpeed / 1024));
+                            target.delete();
+                            return false;
                         }
                     }
-                    out.flush();
-                } catch (Exception e) {
-                    if (call.isCanceled()) {
-                        if (target.exists()) target.delete();
-                        return;
+
+                    if (now - lastUi >= 200) {
+                        lastUi = now;
+                        float speed = 0f;
+                        long elapsed = now - windowStart;
+                        if (elapsed >= 300) {
+                            speed = windowBytes * 1000f / elapsed;
+                            windowStart = now;
+                            windowBytes = 0;
+                        }
+                        final int progress = total > 0 ? (int) (written * 1000 / total) : 0;
+                        final String text = String.format(Locale.US,
+                                "已下载 %.1f MB / %.1f MB（%d%%）%s",
+                                written / 1048576.0,
+                                total / 1048576.0,
+                                total > 0 ? (int) (written * 100 / total) : 0,
+                                speed > 0 ? "  " + String.format(Locale.US, "%.1f MB/s", speed / 1048576f) : "");
+                        MAIN.post(() -> {
+                            bar.setProgress(progress);
+                            label.setText(text);
+                        });
                     }
-                    Log.e(TAG, "写入安装包失败", e);
-                    MAIN.post(() -> {
-                        dismiss(dialog);
-                        if (isAlive(activity)) toast(activity, "下载失败：" + e.getMessage());
-                    });
-                    return;
                 }
-
-                if (release.size > 0 && target.length() != release.size) {
-                    Log.w(TAG, "安装包大小不一致：期望 " + release.size + "，实际 " + target.length());
-                    target.delete();
-                    MAIN.post(() -> {
-                        dismiss(dialog);
-                        if (isAlive(activity)) toast(activity, "更新包校验失败，请稍后重试");
-                    });
-                    return;
-                }
-
-                MAIN.post(() -> {
-                    dismiss(dialog);
-                    if (!isAlive(activity)) return;
-                    toast(activity, "下载完成，正在打开安装");
-                    install(activity, target);
-                });
+                out.flush();
             }
-        });
+        } catch (Exception e) {
+            if (cancelled.get() || call.isCanceled()) {
+                if (target.exists()) target.delete();
+                return false;
+            }
+            Log.w(TAG, "下载中断 " + url, e);
+            if (target.exists()) target.delete();
+            return false;
+        } finally {
+            if (response != null) response.close();
+        }
+
+        if (cancelled.get()) {
+            if (target.exists()) target.delete();
+            return false;
+        }
+        if (release.size > 0 && target.length() != release.size) {
+            Log.w(TAG, "大小不一致：" + url + " 期望 " + release.size + " 实际 " + target.length());
+            target.delete();
+            return false;
+        }
+        return true;
     }
+
 
     private static void install(Activity activity, File apk) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
